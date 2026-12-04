@@ -1,0 +1,62 @@
+# Temporary (fork only, not for upstream): build felucca.bin on main and on feat/ewi-cc-select, report both sizes.
+name: fw-size
+on:
+  push:
+    branches: [ci/fw-size]
+  workflow_dispatch:
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Toolchain, SDK files, Pillow
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil xz-utils >/dev/null
+          git clone --depth 1 https://github.com/isod89/clipper-fm1.git tc-src
+          sh tc-src/tools/get_toolchain.sh "$HOME/.jieli"
+          ls "$HOME/.jieli/toolchain/pi32v2/bin/clang"
+          SDK="$HOME/fw-AC79_AIoT_SDK"
+          URL=https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git
+          TAG=AC79NN_SDK_V1.2.1_2023-12-13
+          if git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$URL" "$SDK"; then
+            git -C "$SDK" sparse-checkout set cpu/wl82/tools
+          else
+            rm -rf "$SDK"; git clone --depth 1 --branch "$TAG" "$URL" "$SDK"
+          fi
+          ls -l "$SDK/cpu/wl82/tools/uboot.boot" "$SDK/cpu/wl82/tools/cfg_tool.bin" "$SDK/cpu/wl82/tools/cfg/eq_cfg_hw.bin"
+      - uses: actions/checkout@v4
+        with:
+          repository: isod89/clipper-fm1
+          ref: main
+          path: base
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/ewi-cc-select
+          path: branch
+      - name: Build both
+        run: |
+          set -e
+          for d in base branch; do
+            echo "::group::build $d ($(git -C $d rev-parse --short HEAD))"
+            (cd $d && ./build.sh 2>&1 | tee ../build-$d.log)
+            echo "::endgroup::"
+          done
+          {
+            echo "| tree | commit | felucca.bin | ota.bin | felucca.fwsc |"
+            echo "| --- | --- | --- | --- | --- |"
+            for d in base branch; do
+              echo "| $d | $(git -C $d rev-parse --short HEAD) | $(stat -c %s $d/build/felucca.bin) | $(stat -c %s $d/build/loader/ota.bin) | $(stat -c %s $d/build/felucca.fwsc) |"
+            done
+            echo
+            echo "delta felucca.bin: $(( $(stat -c %s branch/build/felucca.bin) - $(stat -c %s base/build/felucca.bin) )) B"
+            echo
+            echo '```'
+            grep -h -E "image|flash is full|app  |FAIL|warning" build-base.log | sed 's/^/base:   /'
+            grep -h -E "image|flash is full|app  |FAIL|warning" build-branch.log | sed 's/^/branch: /'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build-*.log
