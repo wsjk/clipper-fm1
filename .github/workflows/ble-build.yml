@@ -77,5 +77,7 @@ jobs:
             tests.log
             ble/build/felucca.fwsc
             ble/build/bx.bin
+            ble/build/felucca.elf
+            ble/build/felucca.dis
             ble/build/felucca.bin
             off/build/felucca.bin
