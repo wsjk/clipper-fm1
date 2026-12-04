@@ -36,10 +36,10 @@ jobs:
           path: branch
       - name: Build both
         run: |
-          set -e
+          set -eo pipefail
           for d in base branch; do
             echo "::group::build $d ($(git -C $d rev-parse --short HEAD))"
-            (cd $d && ./build.sh 2>&1 | tee ../build-$d.log)
+            (cd $d && sh build.sh 2>&1 | tee ../build-$d.log)
             echo "::endgroup::"
           done
           {
