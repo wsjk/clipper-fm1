@@ -1,0 +1,81 @@
+# Temporary (fork only, not for upstream): build feat/direct-ewi-host-2 with FELUCCA_BLE=0 and =1 on the JieLi toolchain,
+# report the sizes (felucca.bin, bx.bin), run the host suite (HOST_ONLY with the BLE build's tree), keep the packages.
+name: ble-build
+on:
+  push:
+    branches: [ci/ble-build]
+  workflow_dispatch:
+jobs:
+  ble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Toolchain, SDK files, Pillow
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil xz-utils valgrind libasound2-dev >/dev/null
+          git clone --depth 1 https://github.com/isod89/clipper-fm1.git tc-src
+          sh tc-src/tools/get_toolchain.sh "$HOME/.jieli"
+          SDK="$HOME/fw-AC79_AIoT_SDK"
+          URL=https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git
+          TAG=AC79NN_SDK_V1.2.1_2023-12-13
+          if git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$URL" "$SDK"; then
+            git -C "$SDK" sparse-checkout set cpu/wl82/tools
+          else
+            rm -rf "$SDK"; git clone --depth 1 --branch "$TAG" "$URL" "$SDK"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/direct-ewi-host-2
+          path: off
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/direct-ewi-host-2
+          path: ble
+      - name: Build FELUCCA_BLE=0 and =1
+        run: |
+          set -o pipefail
+          (cd off && sh build.sh 2>&1 | tee ../build-off.log) ; echo "off exit $?" >> build-off.log
+          (cd ble && FELUCCA_BLE=1 sh build.sh 2>&1 | tee ../build-ble.log) ; echo "ble exit $?" >> build-ble.log
+          {
+            echo '```'
+            grep -h -E "image|flash is full|app  |bx  |FAIL|error|warning|exit|overflow|truncated|undefined" build-off.log | sed 's/^/off: /' | head -40
+            grep -h -E "image|flash is full|app  |bx  |FAIL|error|warning|exit|overflow|truncated|undefined" build-ble.log | sed 's/^/ble: /' | head -80
+            echo '```'
+            for d in off ble; do [ -f $d/build/felucca.bin ] && echo "$d felucca.bin $(stat -c %s $d/build/felucca.bin) B"; done
+            [ -f ble/build/bx.bin ] && echo "ble bx.bin $(stat -c %s ble/build/bx.bin) B of 61440"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Symbols of BX (sizes)
+        continue-on-error: true
+        run: |
+          OBJDUMP="$HOME/.jieli/toolchain/common/bin/objdump"
+          [ -f ble/build/felucca.elf ] || exit 0
+          {
+            echo '### the largest of BX (.bx) and what BX adds to .bss'
+            echo '```'
+            "$OBJDUMP" -h ble/build/felucca.elf | grep -E " \.(text|bx|bx_data|data|bss|ram_text|noinit) "
+            "$OBJDUMP" -t ble/build/felucca.elf | awk '$4==".bx" {print strtonum("0x"$5), $6}' | sort -rn | head -15
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Host tests (BLE tree, HOST_ONLY)
+        continue-on-error: true
+        run: |
+          set +e
+          (cd ble && CC="cc -include fm1_flash_id.h -Ifirmware/hal" HOST_ONLY=1 sh tests/run_tests.sh > ../tests.log 2>&1; echo "exit $?" >> ../tests.log)
+          {
+            echo "### host tests: $(grep -c '^== ' tests.log) steps, $(tail -1 tests.log)"
+            echo '```'
+            grep -E "FAIL|error:|Assertion|Abort|^exit|BLE|BX" tests.log | grep -v ' ok$' | head -40
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ble-build
+          path: |
+            build-*.log
+            tests.log
+            ble/build/felucca.fwsc
+            ble/build/bx.bin
+            ble/build/felucca.bin
+            off/build/felucca.bin
