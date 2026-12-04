@@ -7,12 +7,13 @@ on:
 jobs:
   size:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - name: Toolchain, SDK files, Pillow
         run: |
           set -e
-          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil xz-utils >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil xz-utils valgrind libasound2-dev >/dev/null
+          pip3 install -q --break-system-packages mido python-rtmidi || pip3 install -q mido python-rtmidi
           git clone --depth 1 https://github.com/isod89/clipper-fm1.git tc-src
           sh tc-src/tools/get_toolchain.sh "$HOME/.jieli"
           ls "$HOME/.jieli/toolchain/pi32v2/bin/clang"
@@ -34,6 +35,9 @@ jobs:
         with:
           ref: feat/ewi-cc-select
           path: branch
+      - uses: actions/checkout@v4
+        with:
+          path: branch-ci
       - name: Build both
         run: |
           set -eo pipefail
@@ -56,7 +60,41 @@ jobs:
             grep -h -E "image|flash is full|app  |FAIL|warning" build-branch.log | sed 's/^/branch: /'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Full test suite on both trees (not HOST_ONLY; package, update entry and loader, target cost)
+        continue-on-error: true
+        run: |
+          # (-include fm1_flash_id.h: tests/editor_host.c misses FL_JEDEC_OK since 1.3.1, so editor_fuzz builds)
+          for d in base branch; do
+            (cd $d && CC="cc -include fm1_flash_id.h -Ifirmware/hal" sh tests/run_tests.sh > ../tests-$d.log 2>&1; echo "exit $?" >> ../tests-$d.log)
+            echo "$d: $(grep -c '^== ' tests-$d.log) steps, $(tail -1 tests-$d.log)"
+          done
+          {
+            echo '### Test steps that differ or fail (base vs branch)'
+            echo '```'
+            python3 branch-ci/.github/fw-size/cmp_logs.py tests-base.log tests-branch.log
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Symbol size diff (felucca.elf)
+        continue-on-error: true
+        run: |
+          OD="$HOME/.jieli/toolchain/common/bin/objdump"
+          $OD -t base/build/felucca.elf > syms-base.txt
+          $OD -t branch/build/felucca.elf > syms-branch.txt
+          { echo '### Symbols whose size changed'; python3 branch-ci/.github/fw-size/sym_diff.py syms-base.txt syms-branch.txt; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Branch package and checksum
+        run: |
+          mkdir -p pkg && cp branch/build/felucca.fwsc pkg/clipper-ewicc-$(git -C branch rev-parse --short HEAD).fwsc
+          (cd pkg && sha256sum *.fwsc | tee SHA256SUMS)
+          { echo '### Package'; echo '```'; cat pkg/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: build-logs
-          path: build-*.log
+          name: branch-fwsc
+          path: pkg/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-and-test-logs
+          path: |
+            build-*.log
+            tests-*.log
+            syms-*.txt
