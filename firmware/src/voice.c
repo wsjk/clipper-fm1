@@ -51,6 +51,15 @@ static inline uint32_t voice_mode(const track_t *t)
     return CLIPPER_SYNTH && midi_breath && (uint32_t)(t - trk) < NPART && ctl_part(t) == 0u ? (uint32_t)V_LEGATO
                                                                                    : (uint32_t)t->p[P_VOICE];
 }
+/* (the ENO M2 player: "it's hard to keep blowing to play notes all the time") EWI on and the instrument's arp latched
+ * (ARP on, ARP 2 > HOLD ON): one breath is one chord (seq.c arp_add: the notes fingered in it join, the next breath's
+ * first note starts a new one) and the breath is not the level (fx.c): the latched arp plays on at full level once the
+ * breath stops. With V+AT the breath is still the aftertouch */
+static inline int ewi_arp_hold(const track_t *t)
+{
+    return CLIPPER_SYNTH && midi_breath && (uint32_t)(t - trk) < NPART && ctl_part(t) == 0u && trk[0].p[P_AMODE] &&
+           trk[0].p[P_AHOLD];
+}
 static uint8_t midi_bend;                               /* (1.0) GLO > MIDI > BEND, or RPN 0 (seq.c): the pitch bend's
                                                          * range in semitones, 0 AUTO (the HYBRID patch's, else 2) */
 #if CLIPPER_SYNTH

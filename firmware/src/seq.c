@@ -1541,10 +1541,16 @@ static int erasing(const track_t *t) { return trk_index(t) == er_trk && (er_lane
 static uint8_t held_key[NTRK][16];
 static int8_t held_dt[NTRK][16];
 static uint8_t in_key;
+static uint8_t ewi_breath_end = 1;                  /* the EWI's breath went to 0 since the last note (part_ctl_cc) */
 static void arp_add(track_t *t, uint32_t note)
 {
     uint32_t i;
-    if (t->p[P_AHOLD] && t->arp_phys == 0u)
+    if (ewi_arp_hold(t)) {                          /* (voice.c) EWI: a breath is a chord, its fingered notes join it
+                                                     * (an EWI lets go of one before the next, keys never all up) */
+        if (ewi_breath_end)
+            t->nheld = 0;                           /* the first note of a new breath: a new chord */
+        ewi_breath_end = 0;
+    } else if (t->p[P_AHOLD] && t->arp_phys == 0u)
         t->nheld = 0;                               /* new chord replaces the latched one */
     t->arp_phys++;                                  /* every key-down: arp_remove counts every key-up */
     for (i = 0; i < t->nheld; i++)
@@ -3078,6 +3084,8 @@ static int part_ctl_cc(track_t *t, uint32_t cc, uint32_t value)   /* 1: taken */
     static const uint16_t EWI_CCS[4] = {1u << 2, 1u << 7, 1u << 11, 1u << 2 | 1u << 7 | 1u << 11};   /* (EWICC) */
     if (midi_breath && cc < 16u && (EWI_CCS[midi_breath_cc & 3u] >> cc & 1u)) {
         c->exoff = (uint8_t)(127u - value);           /* (1.0) the breath (GLO > MIDI 2 > EWI, EWICC) */
+        if (!value && p == 0u)
+            ewi_breath_end = 1;                       /* (arp_add: the next note starts a new latched chord) */
         if (midi_breath > 1u)
             c->at = (uint8_t)value;
         return 1;

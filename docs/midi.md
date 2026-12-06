@@ -17,6 +17,8 @@ They are settings of the FM-1: they stay after a power-off, whatever sound is lo
 | MIDI 2 | **EWI** | OFF, VOL, V+AT | For a breath controller (an EWI, a TEC, a Yamaha BC with an adapter) sending CC 2. VOL: the breath is the volume (0 silent, 127 as set). V+AT: the aftertouch too, so the MOD page's AT destination (CUT: the filter opens as you blow; VIB, WAH, TREM) and the matrix's AT source follow it. OFF (the default): CC 2 does nothing. Set the sound's VOICE to MONO or LEGATO, with a little GLIDE. |
 | MIDI 2 | **EWICC** | CC 2, CC 7, CC 11, ALL | The CC the breath comes on, with EWI on. CC 2 (the default) as before; CC 7 or CC 11 for EWIs that send it there (the ENO M2, many budget EWIs); ALL: any of the three. The CC picked is then the breath only (CC 7 no longer sets LEVEL, CC 11 no longer the expression); the others act as usual, and CC 2 does nothing. With EWI OFF, CC 7 and CC 11 act as usual whatever EWICC. |
 
+With EWI on and the arp latched (ARP on, ARP 2 > HOLD ON), a breath is a chord: the notes fingered one after another in one breath all join the latched arp, and the next breath's first note starts a new chord. The breath is then not the volume: the latched arp plays on at full level when you stop blowing (with V+AT the breath is still the aftertouch). HOLD OFF: the breath is the volume again.
+
 GLO > SYSTEM keeps the rest: **MIDI** (what goes out: the keys only, or the sequencer and arp too), **SYNC** (the clock: internal, USB, TRS), **IN** (NOTES, or CLOCK: the notes ignored). MENU > MIDI has **CLOCK OUT**. MENU > SYSTEM has **MPE**.
 
 ## Bluetooth MIDI in (GLO > BT, a Bluetooth build)
@@ -93,6 +95,6 @@ Song position pointer, CC 65 (portamento on / off), CC 66 (sostenuto), NRPNs, MI
 5. RPN 0 = 12 (CC 101 0, CC 100 0, CC 6 12): the bend goes an octave. GLO > MIDI > BEND shows 12; set it back to AUTO.
 6. LOCAL OFF with the DAW's track sending back to Clipper: each key plays once, through the DAW.
 7. SEND = CC, record a DAW track's CCs, turn ENV's RELEASE and FX's sends: the DAW gets CC 72, 91, 94; play it back: the knobs' moves come back.
-8. With an EWI or a breath controller: MIDI 2 > EWI = VOL, VOICE LEGATO: blow softly, then hard: the note swells; EWI = V+AT and the MOD page's AT = CUT: the sound brightens as you blow. An EWI that sends its breath on CC 7 or CC 11 (the ENO M2): set EWICC to that CC (or ALL).
+8. With an EWI or a breath controller: MIDI 2 > EWI = VOL, VOICE LEGATO: blow softly, then hard: the note swells; EWI = V+AT and the MOD page's AT = CUT: the sound brightens as you blow. An EWI that sends its breath on CC 7 or CC 11 (the ENO M2): set EWICC to that CC (or ALL). ARP on, ARP 2 > HOLD ON: finger C, E, G in one breath and stop blowing: the arp plays C E G on, at full level; the next breath's note starts a new chord.
 9. A DAW or a tool that asks for the identity (MIDI-OX, Bome SendSX, `amidi`) gets the reply above.
 10. A Bluetooth build, with MENU > SYS > 2ND CORE OFF: put a BLE-MIDI controller in its Bluetooth mode, GLO > BT = ON: STATE goes SCAN, CONN, READY; play it: the notes sound (an EWI: as step 8). BT = OFF: the link goes, no note is left on.

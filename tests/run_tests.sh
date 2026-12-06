@@ -251,6 +251,8 @@ if $SYN_UB -o "$OUT/engines3_ub" tests/engines3_test.c -lm 2>/dev/null; then
 fi
 $SYN -o "$OUT/sloop26_fixes" tests/sloop26_fixes_test.c -lm
 run "Clipper 0.4.1: SLOOP 2.6's fixes (look-ahead limiter, filter start, FM6 patch after the fade, arp #191, wheels)" "$OUT/sloop26_fixes"
+$SYN -o "$OUT/ewi_arp_hold" tests/ewi_arp_hold_test.c -lm
+run "Clipper synth: EWI + ARP HOLD (a breath is a chord, the latched arp at full level)" "$OUT/ewi_arp_hold"
 if $SYN_UB -o "$OUT/sloop26_ub" tests/sloop26_fixes_test.c -lm 2>/dev/null; then
     run "Clipper 0.4.1 fixes under ASan + UBSan" sh -c "'$OUT/sloop26_ub' >/dev/null && echo clean"
 fi
