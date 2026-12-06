@@ -51,12 +51,32 @@ static const bx_api_t *bt_bx(void)              /* BX's header, checked once -> 
 }
 
 static int bt_flash_read(uint32_t off, void *dst, uint32_t n) { return st_read(off, dst, n); }
+/* the link ended (BT OFF, the device gone): BX ends its notes, but its controllers stayed as last sent. An EWI's breath
+ * at 0 (CC 11 or CC 2) left the part's volume at 0: the FM-1's keys played silent until a power-off. A reset all
+ * controllers (CC 121: the breath, expression, wheels, pressure, pedal) on each channel the device sent on, through
+ * the ring as BX's note-offs go (TIMER5: the ring's one producer here) */
+static uint16_t bt_chans;                       /* the channels the device sent on (TIMER5's) */
+static volatile uint8_t bt_reset_req;           /* the main loop saw the link end: TIMER5 sends the CC 121s */
+static uint8_t bt_ready;                        /* the main loop's: the link was READY */
 static int bt_midi_in(uint32_t pkt)             /* TIMER5 (BX's poll): as a USB packet */
 {
     if (mi_w - mi_r >= MQ)
         return 0;
     midi_in_event(pkt);
+    bt_chans |= (uint16_t)(1u << ((pkt >> 8) & 15u));
     return 1;
+}
+static void bt_ctl_reset(void)                  /* TIMER5: a CC 121 a channel, the next tick if the ring is full */
+{
+    uint32_t ch;
+    for (ch = 0; ch < 16u; ch++)
+        if (bt_chans >> ch & 1u) {
+            if (mi_w - mi_r >= MQ)
+                return;
+            midi_in_event(0x0Bu | (0xB0u | ch) << 8 | 121u << 16);
+            bt_chans &= (uint16_t)~(1u << ch);
+        }
+    bt_reset_req = 0;
 }
 static const bx_host_t bt_host = {bt_flash_read, bt_midi_in, &fm1_ms};
 
@@ -113,12 +133,21 @@ static void bt_main(void)                       /* the main loop */
         return;
     bt_api->main();
     (void)bt_api->kept(bt_kept);                /* (LAST until power-off: not saved) */
+    {
+        uint8_t ready = (uint8_t)(bt_state() == BX_S_READY);
+        if (bt_ready && !ready)
+            bt_reset_req = 1;                   /* the link ended: its controllers reset (bt_ctl_reset) */
+        bt_ready = ready;
+    }
 }
 
 static void bt_poll(void)                       /* TIMER5, 2 kHz */
 {
-    if (bt_started)
+    if (bt_started) {
         bt_api->poll();
+        if (bt_reset_req)
+            bt_ctl_reset();
+    }
 }
 
 static int bt_flash_busy(void)                  /* BX's flash may not be written now (bx_install: BX_BEGIN) */

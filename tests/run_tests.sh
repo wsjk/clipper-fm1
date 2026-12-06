@@ -129,6 +129,8 @@ $CCS -Wextra -o "$OUT/ble_vm_test" tests/ble_vm_test.c
 run "BLE (Optimist's): the radio's stored calibration read (stock's VM), the boot guard's rule" "$OUT/ble_vm_test"
 $CCS -Wextra -Ifirmware/src/ble -Ifirmware/src -Ifirmware/hal -o "$OUT/bx_test" tests/bx_test.c
 run "BX: the radio's start-up rules (its own calibration, flash never read), BLE-MIDI in to the app's ring, notes ended, LAST" "$OUT/bx_test"
+$CCS -O2 -w -DCLIPPER_SYNTH=1 -Itests/bt_host -Ibuild/gen -Ifirmware/src -Ifirmware/hal -o "$OUT/bt_reset" tests/bt_reset_test.c -lm
+run "GLO > BT: the link ends (BT OFF, the device gone): its controllers reset (CC 121), the keys sound again" "$OUT/bt_reset"
 for b in 0 1; do
     $CCS -DFELUCCA_BLE=$b -Ifirmware/hal -o "$OUT/ble_guard_test$b" tests/ble_guard_test.c
     run "BLE (FELUCCA_BLE=$b): the radio's calibration 0xE7000..0xE9FFF never writable, the BLE unit's place" "$OUT/ble_guard_test$b"
